@@ -1,0 +1,8 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.log
+mac/dist/
+cikti/
+mac/tests/fake/nologin
+results.json
