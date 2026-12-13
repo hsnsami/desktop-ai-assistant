@@ -2,6 +2,7 @@
 """AI'a Sor güvenlik testleri (ağsız; gerçek sağlayıcıya istek atmaz).
 
 Çalıştır:  python3 mac/tests/test_guvenlik.py
+Go çekirdeğine karşı:  AIA_SOR_CORE=core/dist/aiasor-core python3 mac/tests/test_guvenlik.py
 Uygulama derlenmişse (mac/dist) Swift tarafı da denenir; derlenmemişse o bölüm atlanır.
 
 Sabitlenenler:
@@ -33,6 +34,9 @@ HELPER = MAC / "src/helper.py"
 PANEL = MAC / "src/Panel.swift"
 FAKE = TESTS / "fake"
 APP_BINARY = MAC / "dist/AI’a Sor.app/Contents/MacOS/AIaSor"
+# Arka uç: varsayılan helper.py; AIA_SOR_CORE verilirse Go çekirdeği (aiasor-core).
+CORE = os.environ.get("AIA_SOR_CORE", "")
+BACKEND = [CORE] if CORE else [sys.executable, str(HELPER)]
 
 
 def load_helper():
@@ -96,6 +100,7 @@ class LocalServer:
         self.server.server_close()
 
 
+@unittest.skipIf(CORE, "Go çekirdeği deneniyor (CoreGuard)")
 class PythonGuard(unittest.TestCase):
     def test_hosts(self):
         for host, expected in HOSTS:
@@ -166,19 +171,83 @@ class SwiftGuard(unittest.TestCase):
             self.assertNotIn("/gizli", Handler.hits)
 
 
+@unittest.skipUnless(CORE, "AIA_SOR_CORE verilmedi")
+class CoreGuard(unittest.TestCase):
+    """Go çekirdeğinin güvenli indiricisi (Swift ile aynı test komutları; DNS'siz ad denetimi)."""
+
+    def run_core(self, *args):
+        return subprocess.run([CORE, *args], capture_output=True, text=True, timeout=60).stdout
+
+    def test_hosts(self):
+        urls = [f"http://{host}/" for host, _ in HOSTS] + ["file:///etc/hosts", "ftp://example.com/",
+                                                           "data:text/plain,x", "http://0x7f.0.0.1/"]
+        expected = [ok for _, ok in HOSTS] + [False] * 4
+        lines = self.run_core("--net-check", *urls).splitlines()
+        self.assertEqual(len(lines), len(urls))
+        for line, url, ok in zip(lines, urls, expected):
+            with self.subTest(url=url):
+                self.assertEqual(line, f"{'izin' if ok else 'engel'} {url}")
+
+    def test_local_addresses(self):
+        for url in ("file:///etc/hosts", "http://127.0.0.1:9/", "http://[::1]/", "http://router/",
+                    "http://169.254.169.254/latest/meta-data/", "http://0x7f.0.0.1/"):
+            with self.subTest(url=url):
+                self.assertIn("Sayfa açılmadı", self.run_core("--net-fetch", url))
+
+    def test_redirects(self):
+        with LocalServer() as server:
+            origin = f"127.0.0.1:{server.port}"
+            base = f"http://{origin}"
+            self.assertTrue(self.run_core("--net-fetch", base + "/tamam", "--test-origin", origin).startswith("indi"))
+            self.assertIn('"title":"Tamam"', self.run_core("--net-fetch", base + "/tamam", "--test-origin", origin))
+            for path in ("/yerel", "/ozel", "/dosya", "/baska-port", "/ipv6"):
+                with self.subTest(path=path):
+                    self.assertTrue(self.run_core("--net-fetch", base + path, "--test-origin", origin).startswith("engel"))
+            self.assertTrue(self.run_core("--net-fetch", base + "/tamam").startswith("engel"))
+            self.assertNotIn("/gizli", Handler.hits)
+
+
+@unittest.skipUnless(CORE, "AIA_SOR_CORE verilmedi")
+class CoreAccounts(unittest.TestCase):
+    """accounts isteği yalnızca yerel komutlarla bakar (sahte araçlar; yapay zekâ isteği yok)."""
+
+    def test_accounts(self):
+        temp = Path(tempfile.mkdtemp(prefix="aia-sor-test-"))
+        env = {**os.environ, "AIA_SOR_CACHE": str(temp / "cache"), "TMPDIR": str(temp),
+               "AIA_SOR_CLAUDE": str(FAKE / "fake_claude.py"), "AIA_SOR_CODEX": str(FAKE / "fake_codex.py"),
+               "AIA_SOR_AGY": str(FAKE / "fake_agy.py")}
+        try:
+            result = subprocess.run([CORE], input='{"op":"accounts"}\n', capture_output=True, text=True,
+                                    env=env, timeout=30)
+            events = [json.loads(line) for line in result.stdout.splitlines()]
+            accounts = next(e for e in events if e["type"] == "accounts")
+            self.assertEqual(accounts["v"], 1)
+            info = {a["provider"]: a for a in accounts["accounts"]}
+            self.assertEqual(set(info), {"chatgpt", "claude", "gemini"})
+            self.assertTrue(all(a["installed"] for a in info.values()))
+            self.assertIs(info["claude"]["loggedIn"], True)
+            self.assertIs(info["chatgpt"]["loggedIn"], False)  # sahte codex "Logged in" yazmaz
+            self.assertIsNone(info["gemini"]["loggedIn"])
+            self.assertTrue(all(a["installUrl"].startswith("https://") for a in info.values()))
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+
+
 class ProviderTools(unittest.TestCase):
     """Sahte sağlayıcılar araç izni ister; AI'a Sor hepsini reddetmeli ve yalnızca web aramasını açmalı."""
 
     @classmethod
     def setUpClass(cls):
         cls.cache = Path(tempfile.mkdtemp(prefix="aia-sor-test-"))
+        cls.tmp = cls.cache / "tmp"
+        cls.tmp.mkdir()
         cls.log = FAKE / "calls.log"
         if cls.log.exists():
             cls.log.unlink()
         env = {**os.environ, "AIA_SOR_CACHE": str(cls.cache / "cache"),
                "AIA_SOR_CLAUDE": str(FAKE / "fake_claude.py"), "AIA_SOR_CODEX": str(FAKE / "fake_codex.py"),
-               "AIA_SOR_AGY": str(FAKE / "fake_agy.py")}
-        cls.process = subprocess.Popen([sys.executable, str(HELPER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+               "AIA_SOR_AGY": str(FAKE / "fake_agy.py"), "TMPDIR": str(cls.tmp)}
+        cls.process = subprocess.Popen(BACKEND, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.DEVNULL, text=True, env=env)
         cls.events = []
         cls.lock = threading.Condition()
@@ -290,9 +359,16 @@ class ProviderTools(unittest.TestCase):
         cache = self.cache / "cache"
         self.assertTrue(cache.is_dir())
         self.assertEqual(stat.S_IMODE(cache.stat().st_mode), 0o700)
-        for provider in H.PROVIDERS.values():
-            self.assertEqual(stat.S_IMODE(provider.workdir.stat().st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(H.Conversation().directory.stat().st_mode), 0o700)
+        if not CORE:
+            for provider in H.PROVIDERS.values():
+                self.assertEqual(stat.S_IMODE(provider.workdir.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(H.Conversation().directory.stat().st_mode), 0o700)
+        # Arka ucun kendi açtığı geçici klasörler (sağlayıcı ve konuşma klasörleri) de 0700.
+        folders = [p for p in self.tmp.iterdir() if p.name.startswith("aia-sor-")]
+        names = {p.name.rsplit("-", 1)[0] for p in folders}
+        self.assertTrue({"aia-sor-chatgpt", "aia-sor-claude", "aia-sor-gemini", "aia-sor-konusma"} <= names, names)
+        for folder in folders:
+            self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700, folder)
 
 
 class AppleScript(unittest.TestCase):

@@ -48,6 +48,7 @@ struct HelperEvent: Decodable {
     var fastModel: String?
     var firstMs: Int?
     var totalMs: Int?
+    var accounts: [AccountState]?
 }
 
 private func linksJSON(_ links: [[String]]) -> String {
@@ -905,17 +906,16 @@ final class Helper {
 
     func start() {
         guard !running else { return }
-        let python = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
-            .first(where: FileManager.default.isExecutableFile(atPath:))
-        guard let python, let script = Bundle.main.url(forResource: "helper", withExtension: "py") else {
-            onEvent?(HelperEvent(type: "fatal", message: "Mac’te Python 3 veya uygulamanın yardımcı dosyası bulunamadı."))
+        // Sağlayıcı köprüsü: paketteki Go çekirdeği (Contents/MacOS/aiasor-core). Python gerekmez.
+        guard let core = Bundle.main.url(forAuxiliaryExecutable: "aiasor-core"),
+              FileManager.default.isExecutableFile(atPath: core.path) else {
+            onEvent?(HelperEvent(type: "fatal", message: "Uygulamanın yardımcı dosyası bulunamadı. AI’a Sor’u yeniden kur."))
             return
         }
         let process = Process()
         let stdin = Pipe()
         let stdout = Pipe()
-        process.executableURL = URL(fileURLWithPath: python)
-        process.arguments = ["-I", script.path]
+        process.executableURL = core
         process.standardInput = stdin
         process.standardOutput = stdout
         process.standardError = FileHandle.nullDevice
@@ -1424,6 +1424,11 @@ struct PanelView: View {
             Text("AI’a Sor").font(.headline)
             Spacer()
             Button {
+                AppDelegate.current?.openSettings()
+            } label: {
+                Image(systemName: "gearshape")
+            }.buttonStyle(.borderless).help("Ayarlar: hesaplar ve izinler (⌘,)").accessibilityLabel("Ayarlar")
+            Button {
                 chat.refreshCatalog()
             } label: {
                 Image(systemName: "arrow.clockwise")
@@ -1761,6 +1766,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Catalogs.shared.refresh(provider)
         let registered = registerHotKeys()
         installStatusItem(registered: registered)
+        SettingsModel.shared.shortcuts = hotKeys.map {
+            .init(keys: "⌃⌥\($0.character.uppercased())", title: $0.title, ok: registered.contains($0.id))
+        }
+        // İlk denetim yalnızca yerel komutlarla; hiçbir hesap hazır değilse kurulum için Ayarlar açılır.
+        SettingsModel.shared.onFirstResult = { model in
+            if !model.anyReady { AppDelegate.current?.openSettings() }
+        }
+        SettingsModel.shared.refresh()
+        // İndirilenler'den ya da DMG'den açıldıysa: Uygulamalar'a taşımayı öner (izinler ve güncelleme için).
+        if !CommandLine.arguments.contains("--settings-snapshot") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { SettingsModel.shared.offerMoveIfNeeded() }
+        }
+        if let index = CommandLine.arguments.firstIndex(of: "--settings-snapshot"), index + 1 < CommandLine.arguments.count {
+            let path = CommandLine.arguments[index + 1]
+            SettingsModel.shared.onFirstResult = nil
+            SettingsWindow.shared.show()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                SettingsWindow.shared.snapshot(to: path)
+                NSApp.terminate(nil)
+            }
+        }
         let shortcuts = hotKeys.map { "⌃⌥\($0.character.uppercased()):\(registered.contains($0.id) ? "ok" : "mesgul")" }
         chat.log("\(ISO8601DateFormatter().string(from: Date()))\tbaslangic\tkisayollar=\(shortcuts.joined(separator: ","))\n")
         panel = makePanel()
@@ -1851,6 +1877,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case "catalog":
             Catalogs.shared.update(event)
             chat.catalogUpdated(event)
+        case "accounts":
+            SettingsModel.shared.update(event.accounts ?? [])
+        case "login":
+            SettingsModel.shared.loginResult(event)
         case "fatal":
             chat.error = event.message ?? "Yardımcı süreç başlatılamadı."
         case "warm", "ready":
@@ -1890,7 +1920,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func installStatusItem(registered: Set<UInt32>) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "AI’a Sor"
+        if let icon = Bundle.main.image(forResource: "MenuIconTemplate") {
+            icon.isTemplate = true
+            icon.accessibilityDescription = "AI’a Sor"
+            item.button?.image = icon
+            item.button?.toolTip = "AI’a Sor"
+        } else {
+            item.button?.title = "AI’a Sor"
+        }
         let menu = NSMenu()
         menu.autoenablesItems = false
         for key in hotKeys {
@@ -1902,7 +1939,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         for (title, action) in [("Panodakini sor", #selector(askClipboard)),
                                 ("Açık sayfayı / PDF’i sor", #selector(askPage)),
-                                ("Görsel dosyası seç…", #selector(chooseImage)), ("Çık", #selector(quit))] {
+                                ("Görsel dosyası seç…", #selector(chooseImage)), ("Ayarlar…", #selector(openSettings)),
+                                ("Çık", #selector(quit))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         item.menu = menu
@@ -1913,6 +1951,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let main = NSMenu()
         let app = NSMenuItem()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Ayarlar…", action: #selector(openSettings), keyEquivalent: ",").target = self
         appMenu.addItem(withTitle: "AI’a Sor’dan Çık", action: #selector(quit), keyEquivalent: "q").target = self
         app.submenu = appMenu
         main.addItem(app)
@@ -2064,7 +2103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Panel görünür ve içinde sohbet var: kısayollar yeni sohbet açmaz, bu sohbete ekler.
-    private var addingToOpenChat: Bool { panel?.isVisible == true && chat.hasContent }
+    /// Ayarlar için gizlenen panel de açık sayılır (yoksa kısayol korunan sohbeti silerdi).
+    private var addingToOpenChat: Bool { (panel?.isVisible == true || panelHiddenForSettings) && chat.hasContent }
 
     /// ⌃⌥A: son 60 sn'de kopyaladığın metin/görsel varsa onu, yoksa öndeki sayfayı ya da PDF'i sorar.
     @objc private func askSmart() {
@@ -2082,6 +2122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func reveal() {
+        panelHiddenForSettings = false
         guard let panel else { return }
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
@@ -2333,6 +2374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func show(text: String = "", image: Data? = nil, autoSend: Bool, triggered: Date = Date()) {
         let window = panel ?? makePanel()
         panel = window
+        panelHiddenForSettings = false
         chat.reset(text: text, image: image, triggeredAt: triggered)
         let mouse = NSEvent.mouseLocation
         if let frame = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame {
@@ -2352,10 +2394,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        panelHiddenForSettings = false
         chat.close()
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
+
+    /// Panel açıksa kapatılmaz (sohbet silinirdi): yalnızca gizlenir, Ayarlar kapanınca aynı sohbetle geri gelir.
+    private var panelHiddenForSettings = false
+
+    @objc func openSettings() {
+        if panel?.isVisible == true {
+            QuoteBubble.shared.hide()
+            panel?.orderOut(nil)
+            panelHiddenForSettings = true
+        }
+        SettingsWindow.shared.show()
+    }
+
+    func settingsClosed() {
+        guard panelHiddenForSettings else { return }
+        panelHiddenForSettings = false
+        reveal()
+    }
 }
 
 @main

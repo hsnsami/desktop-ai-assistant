@@ -6,6 +6,8 @@
 	<string>AI’a Sor</string>
 	<key>CFBundleExecutable</key>
 	<string>AIaSor</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.aia-sor.panel</string>
 	<key>CFBundleName</key>
@@ -17,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>5</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>15.0</string>
+	<string>14.0</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Öndeki tarayıcı sekmesinin ya da PDF belgesinin metnini okuyup soruna eklemek için.</string>
 	<key>LSUIElement</key>

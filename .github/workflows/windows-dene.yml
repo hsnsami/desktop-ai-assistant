@@ -1,0 +1,78 @@
+# Windows denemesi: elle başlatılır (Actions › Windows denemesi › Run workflow). Sürüm açmaz.
+# Çekirdek ve arayüz testleri, derleme, ölçüm ve kurulum dosyası; çıktılar "windows-deneme" eki olarak indirilir.
+# İsteğe bağlı: gerçek soru için sağlayıcı girişli olmalı; GitHub makinesinde hesap olmadığından burada sorulmaz.
+name: Windows denemesi
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      GOTOOLCHAIN: auto
+      GOPROXY: https://proxy.golang.org
+      GO: go
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go çekirdeği testleri (Windows)
+        working-directory: core
+        run: go version && go vet ./... && go test ./...
+
+      - name: Arayüz biçim testleri
+        working-directory: windows
+        run: go vet -unsafeptr=false . && go test .
+
+      - name: Derle
+        run: sh windows/build.sh 0.0.0
+
+      - name: Çekirdek hesap denetimi (yapay zekâya istek gitmez)
+        run: printf '{"op":"accounts"}\n' | timeout 20 windows/dist/aiasor-core.exe | head -3
+
+      - name: Ölçüm
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          New-Item -ItemType Directory -Force windows\dist-olcum | Out-Null
+          $out = Join-Path $PWD 'windows\dist-olcum\sonuc.json'
+          $png = Join-Path $PWD 'windows\dist-olcum\panel.png'
+          Start-Process -FilePath windows\dist\AIaSor.exe -ArgumentList '--selftest', $out, '--snapshot', $png -Wait
+          if (-not (Test-Path $out)) { Write-Error 'Ölçüm dosyası oluşmadı'; exit 1 }
+          Get-Content $out
+
+      - name: Kurulum dosyası
+        shell: pwsh
+        run: iscc "/DAppVersion=0.0.0" windows\installer\aiasor.iss
+
+      - name: Sessiz kurulum ve kaldırma denemesi
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem windows\dist-kurulum\*.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=' -Wait
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\AIaSor\AIaSor.exe'
+          if (-not (Test-Path $app)) { Write-Error 'Kurulum uygulamayı koymadı'; exit 1 }
+          Get-ChildItem (Split-Path $app) | Format-Table Name, Length
+          $uninstall = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs\AIaSor') -Filter 'unins*.exe' | Select-Object -First 1
+          Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path $app) { Write-Error 'Kaldırma uygulamayı silmedi'; exit 1 }
+
+      - name: Çıktıları sakla
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-deneme
+          path: |
+            windows/dist-kurulum/*.exe
+            windows/dist-olcum/*
+          retention-days: 14

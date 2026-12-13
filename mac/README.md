@@ -12,13 +12,13 @@ Yalnızca sağlayıcıların resmî araçları ve üyelik oturumların kullanıl
 
 ## Kurulum
 
-1. **Python 3** gerekir (Homebrew `/opt/homebrew/bin/python3` ya da python.org `/usr/local/bin/python3`). `/usr/bin/python3` ancak Xcode lisansı kabul edildiyse çalışır.
+1. Python gerekmez: sağlayıcı köprüsü uygulamanın içindeki Go çekirdeğidir (`Contents/MacOS/aiasor-core`). Testler ve ölçüm betikleri için geliştiricide `python3` yeter.
 2. Kullanacağın sağlayıcıların araçlarını kur ve **Terminal’de bir kez giriş yap**:
    - ChatGPT: Mac’e ChatGPT uygulamasını kur, sonra `codex login` (ChatGPT hesabınla).
    - Claude: Claude Code’u kur, sonra `claude auth login` (claude.ai üyeliğinle).
    - Gemini: Antigravity CLI’ı kur, sonra `agy acp --login` (Google hesabınla). Antigravity ayarlarında “Use AI Credits” kapalı, araç izinleri otomatik olmamalı.
 3. Derle: `mac/scripts/build.command` (çift tıkla ya da Terminal’de çalıştır). Çıktı: `mac/dist/AI’a Sor.app`.
-4. Aç: `open "mac/dist/AI’a Sor.app"`. Menü çubuğunda **AI’a Sor** yazısı görünür.
+4. Aç: `open "mac/dist/AI’a Sor.app"`. Menü çubuğunda büyüteç simgesi görünür.
 
 ## Kullanım ve kısayollar
 
@@ -35,7 +35,7 @@ Yalnızca sağlayıcıların resmî araçları ve üyelik oturumların kullanıl
 
 ### Panel
 
-macOS 26 görünümünde, yarı saydam (Liquid Glass; macOS 15'te bulanık malzeme) çerçevesiz bir pencere. Paneli boş bir yerinden tutup taşıyabilirsin.
+macOS 26 görünümünde, yarı saydam (Liquid Glass; macOS 14–15’te bulanık malzeme) çerçevesiz bir pencere. Paneli boş bir yerinden tutup taşıyabilirsin.
 
 - Soru kutusu yazdıkça 7 satıra kadar büyür, sonrası kaydırılır. **Enter** sorar, **⇧Enter** yeni satır açar.
 - Kutunun altında 📷 (ekran görüntüsü ekle), 🔍 (arkadaki sayfayı ekle), **üç ayrı menü** (Sağlayıcı ▾ · Model ▾ · Düşünme ▾; her seçim anında uygulanır, sağlayıcı değişince model listesi yenilenir) ve gönder/durdur düğmesi var.

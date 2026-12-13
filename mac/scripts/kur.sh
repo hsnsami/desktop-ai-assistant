@@ -26,7 +26,7 @@ esac
 [[ "$(uname -s)" == "Darwin" ]] || hata "AI’a Sor yalnızca Mac'te çalışır."
 [[ "$(id -u)" -ne 0 ]] || hata "sudo ile çalıştırma; gerek yok."
 macos="$(sw_vers -productVersion)"
-[[ "${macos%%.*}" -ge 15 ]] || hata "macOS 15 ya da daha yenisi gerekir (bu Mac: $macos)."
+[[ "${macos%%.*}" -ge 14 ]] || hata "macOS 14 (Sonoma) ya da daha yenisi gerekir (bu Mac: $macos)."
 
 dosya="AIaSor-${SURUM}.zip"
 adres="https://github.com/${DEPO}/releases/download/${SURUM}/${dosya}"
@@ -55,12 +55,5 @@ rm -rf -- "$hedef/AI’a Sor.app"
 /usr/bin/ditto "$uygulama" "$hedef/AI’a Sor.app"
 echo "✓ Kuruldu: $hedef/AI’a Sor.app"
 
-# Şimdilik yardımcı süreç Python 3 ile çalışıyor (ileride kalkacak).
-if [[ ! -x /opt/homebrew/bin/python3 && ! -x /usr/local/bin/python3 ]] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
-    echo "ℹ︎ AI’a Sor, Apple'ın ücretsiz geliştirici araçlarındaki Python'u kullanıyor."
-    echo "  Açılacak pencerede “Yükle”ye bas; bitince AI’a Sor'u yeniden aç."
-    /usr/bin/xcode-select --install 2>/dev/null || true
-fi
-
 open "$hedef/AI’a Sor.app"
-echo "✓ Menü çubuğunda “AI’a Sor” yazısını görürsün. Kısayollar: ⌃⌥A (sor), ⌃⌥S (ekrandan alan)."
+echo "✓ Menü çubuğunda büyüteç simgesini görürsün. Kısayollar: ⌃⌥A (sor), ⌃⌥S (ekrandan alan)."

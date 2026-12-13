@@ -264,10 +264,16 @@ class Helper:
     def __init__(self, path, log):
         self.t0 = time.monotonic()
         self.log = log
-        self.proc = subprocess.Popen([sys.executable, str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        command = [sys.executable, str(path)] if str(path).endswith(".py") else [str(path)]  # Go çekirdeği doğrudan
+        self.proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=log, text=True, encoding="utf-8")
         self.events = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
+
+    def rss_kb(self):
+        """Yalnızca köprü sürecinin bellek kullanımı (sağlayıcı süreçleri iki çekirdekte aynı)."""
+        out = subprocess.run(["ps", "-o", "rss=", "-p", str(self.proc.pid)], capture_output=True, text=True).stdout
+        return int(out.strip() or 0)
 
     def _read(self):
         for line in self.proc.stdout:
@@ -465,6 +471,7 @@ def main():
         if m is None:
             raise RuntimeError("helper hazır olmadı")
         results["readyMs"] = int((t - helper.t0) * 1000)
+        results["rssReadyKB"] = helper.rss_kb()
         for provider in providers:
             try:
                 run_provider(helper, provider, args.reps, args.gap, s2_text, s3_text, images_b64, results, log)
@@ -473,6 +480,7 @@ def main():
                 print(f"{provider}: {error}", file=log, flush=True)
                 break
     finally:
+        results["rssEndKB"] = helper.rss_kb()
         helper.close()
         results["finishedAt"] = time.strftime("%Y-%m-%d %H:%M:%S")
         results["requests"] = sum(1 for r in results["runs"] if r.get("conv"))
