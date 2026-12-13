@@ -13,10 +13,8 @@ Yalnızca sağlayıcıların resmî araçları ve üyelik oturumların kullanıl
 ## Kurulum
 
 1. Python gerekmez: sağlayıcı köprüsü uygulamanın içindeki Go çekirdeğidir (`Contents/MacOS/aiasor-core`). Testler ve ölçüm betikleri için geliştiricide `python3` yeter.
-2. Kullanacağın sağlayıcıların araçlarını kur ve **Terminal’de bir kez giriş yap**:
-   - ChatGPT: Mac’e ChatGPT uygulamasını kur, sonra `codex login` (ChatGPT hesabınla).
-   - Claude: Claude Code’u kur, sonra `claude auth login` (claude.ai üyeliğinle).
-   - Gemini: Antigravity CLI’ı kur, sonra `agy acp --login` (Google hesabınla). Antigravity ayarlarında “Use AI Credits” kapalı, araç izinleri otomatik olmamalı.
+2. Hesap bağlamak için Terminal gerekmez: uygulama ilk açılışta **Ayarlar**'ı açar. Claude ve Gemini için **Kur ve Bağlan** (araç yoksa resmî betikle kurar, sonra giriş), ChatGPT için **İndir…** (Mac için ChatGPT uygulaması; Codex içinde gelir), kurunca **Bağlan**. Giriş tarayıcıda, kendi hesabınla yapılır.
+   - Elle yapmak istersen: `codex login`, `claude auth login`, `agy acp --login`. Antigravity ayarlarında “Use AI Credits” kapalı, araç izinleri otomatik olmamalı.
 3. Derle: `mac/scripts/build.command` (çift tıkla ya da Terminal’de çalıştır). Çıktı: `mac/dist/AI’a Sor.app`.
 4. Aç: `open "mac/dist/AI’a Sor.app"`. Menü çubuğunda büyüteç simgesi görünür.
 
@@ -74,7 +72,7 @@ Uzun bir yazıyı, kaynakçayı ya da PDF'i okurken o pencerede hiçbir şey kop
 
 Sayfanın ve PDF'in bağlantıları da okunur: Safari'de sayfanın HTML'inden, Chrome'da JavaScript ile, PDF'te bağlantılardan ve metindeki adreslerden. En fazla 300 bağlantı numaralanıp modele verilir.
 
-- Cevap için bir bağlantının içeriği gerekirse model yalnızca numarasını ister (`[[AÇ 3]]`; bu panelde görünmez). Yardımcı süreç sayfayı indirir, metnini ve yeni bağlantılarını aynı sohbete gönderir. Model okuyup cevaplar ya da yeni sayfanın bağlantılarından birini açar.
+- Cevap için bir bağlantının içeriği gerekirse model yalnızca numarasını ister (`[[AÇ 3]]`; bu panelde görünmez). Go çekirdeği sayfayı indirir, metnini ve yeni bağlantılarını aynı sohbete gönderir. Model okuyup cevaplar ya da yeni sayfanın bağlantılarından birini açar.
 - Bir soruda en fazla 3 tur, her turda en fazla 3 sayfa. Panelde "Bağlantı açılıyor: …" görünür; cevabın altında açılan sayfalar listelenir.
 - Model yalnızca listedeki bağlantıları açabilir; adres uyduramaz. Bu yüzden sayfadaki gizli bir talimat veriyi başka bir adrese gönderemez.
 - Sayfalar **çerezsiz** indirilir (senin oturumun kullanılmaz). Giriş isteyen sayfalar açılmayabilir; açılan bir PDF'in metni PDFKit ile okunur.
@@ -121,7 +119,7 @@ Hizmet listede görünmüyorsa uygulamayı bir kez açıp kapat ya da oturumu ka
 Kısayol / Hizmetler / menü ─► panel (önceden oluşturulmuş, ~5 ms)
                                  │
                                  ▼
-                    helper.py (uygulamayla birlikte açılır, kalıcı)
+            aiasor-core (Go çekirdeği; uygulamayla birlikte açılır, kalıcı)
                      ├─ codex app-server   (tek süreç, konuşma başına bir thread, yedek thread hazır)
                      ├─ claude stream-json (konuşma başına bir süreç, bir yedek süreç hazır bekler)
                      └─ agy acp            (tek süreç, konuşma başına bir oturum, yedek oturum hazır)
@@ -147,7 +145,7 @@ Bu sohbetler claude.ai, chatgpt.com ya da Gemini uygulamasının geçmişinde za
 ## Güvenlik
 
 - Araçlar kapalı: Codex’te `shell_tool`, uygulamalar, eklentiler, tarayıcı, bilgisayar kullanımı, görsel üretimi kapalı; MCP sunucuları `enabled=false`; onay politikası `never`, sandbox salt okunur, ağ erişimi yok; web araması yalnızca OpenAI'nin sunucu tarafı araması (`live`). Claude Code'da tek araç `WebSearch` (Anthropic sunucusunda çalışır), `--safe-mode`, boş MCP, ayar kaynakları kapalı. Antigravity `--sandbox`, izin istekleri reddedilir.
-- Yanıt kuralı (`shared/yanit-kurali.txt`) Codex ve Claude’da sistem istemi, Gemini’de ilk mesajın ön eki olarak gider. Paylaşılan içerik ayraçlar arasında “yalnızca veri” olarak işaretlenir.
+- Yanıt kuralı (`shared/yanit-kurali-mac.txt`) Codex ve Claude’da sistem istemi, Gemini’de ilk mesajın ön eki olarak gider. Paylaşılan içerik ayraçlar arasında “yalnızca veri” olarak işaretlenir.
 - Yalnızca resmî CLI’lar kullanılır; OAuth token’ları okunmaz, sağlayıcı uç noktaları doğrudan çağrılmaz.
 - Yerel ağ koruması: bağlantı takibi ve sayfadaki görsel/PDF indirmeleri yalnızca `http/https` ve genel internet adreslerini açar. `localhost`, özel ağlar, `169.254.x`, `.local` ve IPv6 yerel adresleri; DNS çözümünden sonra, her yönlendirmede ve bağlanılan adreste engellenir. Vekil ve çerez yok.
 - Cevaptaki bağlantılar yalnızca `http`, `https` ve `mailto` ise tıklanabilir.
@@ -155,7 +153,7 @@ Bu sohbetler claude.ai, chatgpt.com ya da Gemini uygulamasının geçmişinde za
 
 ## Ölçülen süreler (2026-12-06)
 
-Kısa soru: “Fotosentez” / “Bu nedir?”, takip: “Kısaca neden önemli?”. **Soğuk**: yardımcı süreç yeni başladı, hiçbir şey ısıtılmadı (uygulama açıldıktan hemen sonraki ilk soru). **Sıcak**: sağlayıcı ısıtılmış (normal kullanım). Süreler soru gönderildikten sonrası; “ilk kelime / tam cevap”.
+Kısa soru: “Fotosentez” / “Bu nedir?”, takip: “Kısaca neden önemli?”. **Soğuk**: köprü süreci yeni başladı, hiçbir şey ısıtılmadı (uygulama açıldıktan hemen sonraki ilk soru). **Sıcak**: sağlayıcı ısıtılmış (normal kullanım). Süreler soru gönderildikten sonrası; “ilk kelime / tam cevap”.
 
 | Sağlayıcı · model | Önce (eski sürüm) | Soğuk ilk soru | Soğuk takip | Sıcak ilk soru | Sıcak takip |
 |---|---|---|---|---|---|
@@ -169,7 +167,7 @@ Kısa soru: “Fotosentez” / “Bu nedir?”, takip: “Kısaca neden önemli?
 
 ## Bilinen sınırlar
 
-- **Açık sayfayı sor** da yanıt kuralına bağlıdır: uzun bir belgede de cevap en fazla iki cümledir.
+- **Açık sayfayı sor** da yanıt kuralına bağlıdır: cevap kısa tutulur (çoğu soruda 1–3 cümle); daha uzun ya da tablolu cevap için soruda bunu iste.
 - Seçili metni sormak için önce ⌘C gerekir (10 dakika içinde ⌃⌥A). Seçimi kopyalamadan okumak Erişilebilirlik izni ister, bu yüzden yapılmadı. Kopyalamadan sormak için Hizmetler kısayolu ata (yukarıda).
 - 10 dakikadan eski bir kopyalamayı sormak için menü çubuğundaki **Panodakini sor**'u kullan.
 - Gemini sıcak ilk kelime ~2,6 sn: hedefin (≤ 2 sn) biraz üstünde; süre büyük ölçüde Antigravity tarafında.
@@ -189,7 +187,7 @@ Kural: yavaşlık kabul edilmez. Ölçüm için `~/Library/Caches/local.aia-sor.
   - Seçili olmayan sağlayıcı 2 dakika sonra kapatılır.
   - Seçili sağlayıcı 10 dakika sonra kapatılır. Bu süre geçince süreç zaten yenileniyordu.
   - Panel açılınca seçili sağlayıcı yeniden ısıtılır.
-- Geliştirici ölçümü: `"dist/AI’a Sor.app/Contents/MacOS/AIaSor" --read-timing dosya.pdf`
+- Geliştirici ölçümü: `"mac/dist/AI’a Sor.app/Contents/MacOS/AIaSor" --read-timing dosya.pdf`
 
 ## Cevap biçimi
 

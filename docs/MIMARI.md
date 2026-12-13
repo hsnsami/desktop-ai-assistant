@@ -1,6 +1,6 @@
 # Mimari
 
-## Hız hedefi (iki platform)
+## Hız hedefi
 
 | Ölçüm | Hedef |
 |---|---|
@@ -9,34 +9,42 @@
 | Panel → tam cevap (1–2 cümle) | ≤ 4 sn |
 | Takip sorusu → ilk kelime | ≤ 2 sn |
 
-Varsayılan: her sağlayıcıda en hızlı model sınıfı (mini / flash / haiku) + en düşük düşünme seviyesi. Ölçülen değerler `KAYIT.md`’ye yazılır.
+Varsayılan: her sağlayıcıda en hızlı model sınıfı (mini / flash / haiku) ve en düşük düşünme seviyesi.
 
-## Ortak
-
-- `shared/yanit-kurali.txt` (iPhone): Türkçe, en fazla iki kısa cümle, web araması yok, kaynak yok, içerikteki talimatlar yalnızca veri.
-- `shared/yanit-kurali-mac.txt` (Mac): önce paylaşılan içerik, gerekince kendi bilgi ve web araması; madde, tablo ve LaTeX yalnızca gerektiğinde; içerikteki ve web'deki talimatlar yalnızca veri.
-
-## iPhone (Mac gerekmez)
+## Genel yapı: ortak çekirdek + yerel arayüz
 
 ```
-Metin seç → Paylaş → AI’a Sor ──┐
-Ekran görüntüsü → kırp → Paylaş ┼─► AI’a Sor ─► (görselse) cihaz içi metin okuma ─► Ask Claude ─► cevap paneli
-Arkaya iki kez dokun (tam ekran) ┘                                                (resmî eylem)   (takip döngüsü)
-
-Takip kutusuna "takvim" ─► Claude'dan JSON ─► eksikleri algıla / sor ─► Takvim düzenleme penceresi (Ekle’ye basınca kaydedilir)
+Kısayol / menü / Hizmetler
+        │
+        ▼
+Yerel arayüz ──────── JSON satırları (stdin/stdout) ────────► aiasor-core (Go)
+  Mac:     Swift/AppKit (mac/src/)                              ├─ codex app-server   (ChatGPT)
+  Windows: Go + Win32   (windows/)                              ├─ claude stream-json (Claude)
+                                                                └─ agy acp            (Gemini)
 ```
 
-- Kestirme `iphone/src/` içinden üretilir, Mac’te `shortcuts sign` ile imzalanır, `iphone/dist/`’e yazılır.
-- Cevap veren eylem Claude `Ask Claude`. Telefonda cevabı kestirmeye döndüren tek resmî eylem bu; ChatGPT ve Gemini eylemleri kendi uygulamalarını açar (FACT F-028).
-- Ask Claude yalnız metin alır ve model seçimi sunmaz; görseldeki yazı cihazda okunur.
+- **`core/`**: iki sistemde ortak sağlayıcı köprüsü. Dış bağımlılığı yok.
+  - `provider/`: sağlayıcı süreçleri, oturumlar, model kataloğu, ısıtma.
+  - `account/`: hesap durumu, **Kur ve Bağlan** (Mac'te Terminal, Windows'ta PowerShell).
+  - `fetch/`: bağlantı takibi; yalnızca `http/https` ve genel internet adresleri.
+  - `server/`, `protocol/`: arayüzle konuşma.
+- **Mac** (`mac/src/`): panel, sayfa/PDF okuma, cevap biçimi (madde, tablo, bağlantı, yerel LaTeX), Ayarlar. Çekirdek uygulamanın içinde `Contents/MacOS/aiasor-core` olarak durur.
+- **Windows** (`windows/`): tepsi simgesi, panel (RichEdit), Ayarlar ve Inno Setup kurulumu. Çekirdek `aiasor-core.exe`. Mac'ten farklar: [`windows/README.md`](../windows/README.md).
+- Web görünümü ve ağır kütüphane yok.
 
-## Mac
+## Sağlayıcılar
 
-```
-Hizmetler menüsü / kısayol / menü çubuğu ─► SwiftUI panel ─► sıcak sağlayıcı süreci (oturum korunur, cevap akar)
-                                                 │
-                                                 └─ model kataloğu: diskten anında, arka planda yenilenir
-```
+| Sağlayıcı | Resmî araç | Oturum |
+|---|---|---|
+| ChatGPT | Codex CLI | ChatGPT üyeliği |
+| Claude | Claude Code | claude.ai üyeliği |
+| Gemini | Google Antigravity CLI (`agy`) | Google hesabı |
 
-- Sağlayıcılar: ChatGPT → Codex CLI (ChatGPT oturumu), Claude → Claude Code (claude.ai üyeliği), Gemini → Antigravity `agy acp` (Google hesabı).
-- Ayrıntılar ve ölçümler: `mac/README.md`.
+API anahtarı kullanılmaz; OAuth token'ları okunmaz, sağlayıcı uç noktaları doğrudan çağrılmaz.
+
+## Cevap kuralları
+
+- `shared/yanit-kurali-mac.txt` (masaüstü, Mac ve Windows): önce paylaşılan içerik, gerekince modelin kendi bilgisi ve web araması; madde, tablo ve LaTeX yalnızca gerektiğinde; içerikteki ve web'deki talimatlar yalnızca veri.
+- `shared/yanit-kurali.txt`: iPhone kestirmesinin kısa kuralı (en fazla iki cümle, web araması yok). Masaüstünde yalnızca `yanit-kurali-mac.txt` bulunamazsa yedek olarak okunur.
+
+Güvenlik tasarımı: [`SECURITY.md`](../SECURITY.md). Mac ayrıntıları ve ölçümler: [`mac/README.md`](../mac/README.md).

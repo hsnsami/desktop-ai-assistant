@@ -24,7 +24,7 @@ Mevcut Claude, ChatGPT ya da Gemini üyeliğinle çalışır. API anahtarı yok,
 
 | | |
 |---|---|
-| ⚡ **Hızlı** | Panel yarım saniyenin altında açılır; ilk kelime çoğu zaman 1–2 saniyede gelir. Web görünümü yok, uygulama ~20 MB bellek kullanır. |
+| ⚡ **Hızlı** | Panel yarım saniyenin altında açılır; ilk kelime çoğu zaman 1–2 saniyede gelir. Web görünümü yok; arayüz ~20 MB bellek kullanır (seçili yapay zekâ aracı ayrıca ~190 MB, boşta kalınca kapanır). |
 | 🎯 **Bağlamı kendisi alır** | Kopyaladığın metin, öndeki sayfa ya da PDF, ekrandan seçtiğin alan: kopyala-yapıştır yok. |
 | 💬 **Sohbet** | Takip sorusu sor, cevaptan alıntı yap, araştırma sırasında yeni sayfa ekle. |
 | 🧮 **Okunur cevap** | Madde, tablo, tıklanabilir bağlantı ve formül (LaTeX) yerel olarak çizilir. |
@@ -79,6 +79,8 @@ Bu adım bir kez yapılır. Neden gerekiyor? Uygulama ücretsiz ve açık kaynak
 
 ## Windows'a kurulum
 
+> **Deneme sürümü.** Windows uygulaması GitHub'ın Windows makinesinde derlenip otomatik testlerden geçiyor, ama gerçek bir bilgisayarda gerçek hesapla henüz denenmedi. Sorun görürsen [bir "issue" aç](https://github.com/hsnsami/desktop-ai-assistant/issues).
+
 1. [Sürümler](https://github.com/hsnsami/desktop-ai-assistant/releases/latest) sayfasından `AI-a-Sor-…-Windows-Kurulum.exe` dosyasını indir ve çift tıkla.
 2. Mavi bir **"Windows bilgisayarınızı korudu"** penceresi çıkarsa: **Ek bilgi**'ye, sonra altta beliren **Yine de çalıştır**'a bas.
 3. Kurulumda **İleri › Kur › Son**. Yönetici parolası istemez; yalnızca senin kullanıcına kurulur.
@@ -127,7 +129,7 @@ Uygulama ilk açılışta **Ayarlar** penceresini kendiliğinden açar (sonra b�
 |---|---|---|
 | **⌃⌥A** (Control + Option + A) | **Ctrl + Alt + A** | Az önce kopyaladığını ya da öndeki sayfayı/pencereyi sorar. |
 | **⌃⌥S** (Control + Option + S) | **Ctrl + Alt + S** | Ekrandan bir alan seçersin, onu sorar. |
-| Panel açıkken ⌃⌥A / ⌃⌥S | Yeni sohbet açmaz; sayfayı ya da görüntüyü açık sohbete ekler. |
+| Panel açıkken ⌃⌥A / ⌃⌥S | Panel açıkken Ctrl + Alt + A / S | Yeni sohbet açmaz; sayfayı ya da görüntüyü açık sohbete ekler. |
 
 Ayrıntılı kullanım: [`mac/README.md`](mac/README.md), [`windows/README.md`](windows/README.md).
 
@@ -166,7 +168,7 @@ Sistem Ayarları › Gizlilik ve Güvenlik'te AI’a Sor için **Ekran Kaydı** 
 ## Gizlilik ve güvenlik
 
 - Konuşmalar diske kaydedilmez. Ölçüm kaydına içerik değil, yalnızca süreler yazılır.
-- Yapay zekâ bu Mac'te **dosya okuyamaz, komut çalıştıramaz, yerel ağa erişemez**. Yalnızca sağlayıcının kendi sunucusunda web araması yapabilir. Bunu otomatik testler denetler.
+- Yapay zekâ bilgisayarında **dosya okuyamaz, komut çalıştıramaz, yerel ağa erişemez**. Yalnızca sağlayıcının kendi sunucusunda web araması yapabilir. Bunu otomatik testler denetler.
 - Sayfadaki bağlantılar ve görseller açılırken modem, yazıcı ya da bu Mac'teki servisler gibi **yerel ağ adresleri engellenir**.
 - Paylaşılan içerik ve web sayfaları modele "yalnızca incelenecek veri" olarak verilir.
 - Bir güvenlik açığı bulursan: [SECURITY.md](SECURITY.md).
