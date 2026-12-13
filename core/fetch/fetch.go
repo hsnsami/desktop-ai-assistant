@@ -155,7 +155,7 @@ type httpError struct{ code int }
 func (e *httpError) Error() string { return fmt.Sprintf("HTTP %d", e.code) }
 
 // open: GET + elle yönlendirme (en fazla 5; her adımda şema ve ad denetimi, bağlantıda IP denetimi).
-func (f *Fetcher) open(raw string) (*http.Response, string, error) {
+func (f *Fetcher) open(raw, accept string) (*http.Response, string, error) {
 	client := f.client()
 	current := raw
 	visited := map[string]int{}
@@ -167,6 +167,9 @@ func (f *Fetcher) open(raw string) (*http.Response, string, error) {
 		request.Header.Set("User-Agent", UserAgent)
 		request.Header.Set("Accept-Language", "tr,en;q=0.8")
 		request.Header.Set("Accept-Encoding", "identity")
+		if accept != "" {
+			request.Header.Set("Accept", accept)
+		}
 		response, err := client.Do(request)
 		if err != nil {
 			return nil, current, err
@@ -240,7 +243,7 @@ func (f *Fetcher) FetchPage(raw string) Page {
 		page.Text = "(Sayfa açılmadı: yerel ağ ya da desteklenmeyen adres.)"
 		return page
 	}
-	response, final, err := f.open(raw)
+	response, final, err := f.open(raw, "")
 	var data []byte
 	kind, charset := "text/plain", "utf-8"
 	if err == nil {
@@ -291,6 +294,37 @@ func (f *Fetcher) FetchPage(raw string) Page {
 		page.Text = fmt.Sprintf("(Bu bağlantı metin değil: %s)", kind)
 	}
 	return page
+}
+
+// Download: bir dosyayı (sayfa görseli, PDF) aynı korumayla indirir: yalnızca http/https, genel
+// internet adresleri; ad, DNS sonucu ve her yönlendirme bağlanmadan önce denetlenir, vekil ve çerez yok.
+// limit baytı aşan dosya indirilmez. Dönen tür Content-Type'ın kendisidir ("image/png" gibi).
+func (f *Fetcher) Download(raw, accept string, limit int64) ([]byte, string, error) {
+	parts, err := url.Parse(raw)
+	if err != nil {
+		return nil, "", err
+	}
+	scheme := strings.ToLower(parts.Scheme)
+	if (scheme != "http" && scheme != "https") || !f.hostAllowed(parts.Hostname(), portOf(parts)) {
+		return nil, "", &Blocked{"yerel ağ ya da desteklenmeyen adres"}
+	}
+	response, _, err := f.open(raw, accept)
+	if err != nil {
+		return nil, "", err
+	}
+	defer response.Body.Close()
+	if response.ContentLength > limit {
+		return nil, "", errors.New("dosya çok büyük")
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if int64(len(data)) > limit {
+		return nil, "", errors.New("dosya çok büyük")
+	}
+	kind, _ := contentType(response.Header.Get("Content-Type"))
+	return data, kind, nil
 }
 
 // contentType: Python email get_content_type()/get_content_charset() gibi.

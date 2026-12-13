@@ -65,6 +65,7 @@ type Conversation struct {
 	links     [][2]string // numara - 1 -> (başlık, adres): modelin açabileceği bağlantılar
 	linkIndex map[string]int
 	directory string
+	closed    bool // panel kapandı: bekleyen istek yeni oturum açmasın
 }
 
 func newConversation() (*Conversation, error) {
@@ -374,6 +375,19 @@ func addedBlock(text string, images bool) string {
 	return block + "\n"
 }
 
+// heavyAttachments: birden çok görsel ya da bir PDF (ilk kelime için uzun bekleme gerekir).
+func heavyAttachments(images []string) bool {
+	if len(images) > 1 {
+		return true
+	}
+	for _, path := range images {
+		if strings.EqualFold(filepath.Ext(path), ".pdf") {
+			return true
+		}
+	}
+	return false
+}
+
 func splitList(s string) []string {
 	var out []string
 	for _, item := range strings.Split(s, ",") {
@@ -455,11 +469,15 @@ func askInner(request protocol.M, requestID any, started time.Time, turn *provid
 	if protocol.RuneLen(model) > 256 || strings.HasPrefix(model, "-") || protocol.RuneLen(effort) > 32 || strings.HasPrefix(effort, "-") {
 		return protocol.NewFail("Geçersiz model veya düşünme seçimi.")
 	}
+	// Geçmiş yalnızca yeni oturumda kullanılır; uzunsa reddetmek yerine sondan kırpılır (en yeni sorular kalır).
+	if history := []rune(values["history"]); len(history) > MaxText {
+		values["history"] = string(history[len(history)-MaxText:])
+	}
 	source, question := protocol.Strip(values["source"]), protocol.Strip(values["question"])
 	added := protocol.Strip(values["addText"])
 	addedImages := splitList(values["addImages"])
 	if protocol.RuneLen(source) > MaxSource || protocol.RuneLen(added) > MaxSource ||
-		protocol.RuneLen(question) > MaxText || protocol.RuneLen(values["history"]) > MaxText {
+		protocol.RuneLen(question) > MaxText {
 		return protocol.NewFail("Daha kısa bir metin veya soru seç.")
 	}
 	pageImages := splitList(values["pageImages"])
@@ -487,6 +505,9 @@ func askInner(request protocol.M, requestID any, started time.Time, turn *provid
 
 	c.lock.Lock()
 	defer c.lock.Unlock()
+	if c.closed {
+		return protocol.NewFail("İstek durduruldu.")
+	}
 	if question == "" {
 		if values["image"] != "" {
 			question = "Bu görsel ne anlatıyor?"
@@ -617,9 +638,10 @@ func askInner(request protocol.M, requestID any, started time.Time, turn *provid
 	if err := p.Run(session, turn, text, images, model, effort); err != nil {
 		return err
 	}
-	// Uzun sayfa/PDF'de ilk kelime doğal olarak gecikir; erken yenileme soruyu iki kez harcar.
+	// Uzun sayfa, PDF ya da birden çok görselde ilk kelime doğal olarak gecikir; erken yenileme soruyu
+	// iki kez harcar ve aynı sağlayıcıdaki diğer oturumları düşürür. Tek ekran görüntüsü hızlıdır.
 	wait := provider.FirstTokenRetry
-	if protocol.RuneLen(text) >= 30000 {
+	if protocol.RuneLen(text) >= 30000 || heavyAttachments(images) {
 		wait = provider.FirstTokenTimeout
 	}
 	answer, first, err := turn.Pump(started, wait)
@@ -812,6 +834,7 @@ func closeConversation(request protocol.M) {
 
 func release(c *Conversation) {
 	c.lock.Lock()
+	c.closed = true
 	if c.session != nil {
 		func() {
 			defer func() { _ = recover() }()

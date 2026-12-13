@@ -520,32 +520,17 @@ enum PageReader {
         return result
     }
 
-    /// Görselleri paralel indirir (her biri en fazla 8 sn, 6 MB); en az 400×250 piksel olan en büyük
+    /// Görselleri paralel indirir (en fazla 4 sn, her biri 6 MB); en az 400×250 piksel olan en büyük
     /// maxWebImages görsel sayfadaki sırasıyla döner. Çerez yok; yerel ağ adresleri açılmaz (SafeFetch).
     private static func download(images: [[String]]) -> [(String, String, Data)] {
-        final class Results: @unchecked Sendable {
-            var items: [Int: (String, String, Data, Int)] = [:]
-            let lock = NSLock()
+        let candidates = images.prefix(40).compactMap { item in URL(string: item[1]).map { (item, $0) } }
+        let fetched = SafeFetch.get(candidates.map(\.1), accept: "image/*", limit: 6 * 1024 * 1024, timeout: 4)
+        var items: [Int: (String, String, Data, Int)] = [:]
+        for (index, (data, _)) in fetched {
+            guard let bitmap = NSBitmapImageRep(data: data), bitmap.pixelsWide >= 400, bitmap.pixelsHigh >= 250 else { continue }
+            let item = candidates[index].0
+            items[index] = (item[0], item[1], data, bitmap.pixelsWide * bitmap.pixelsHigh)
         }
-        let results = Results(), group = DispatchGroup()
-        for (index, item) in images.prefix(40).enumerated() {
-            guard let url = URL(string: item[1]) else { continue }
-            group.enter()
-            var request = URLRequest(url: url, timeoutInterval: 4)
-            request.setValue("image/*", forHTTPHeaderField: "Accept")
-            SafeFetch.shared.get(request, limit: 6 * 1024 * 1024) { data, _ in
-                defer { group.leave() }
-                guard let data, let bitmap = NSBitmapImageRep(data: data),
-                      bitmap.pixelsWide >= 400, bitmap.pixelsHigh >= 250 else { return }
-                results.lock.lock()
-                results.items[index] = (item[0], item[1], data, bitmap.pixelsWide * bitmap.pixelsHigh)
-                results.lock.unlock()
-            }
-        }
-        _ = group.wait(timeout: .now() + 4)  // yavaş görseller beklenmez
-        results.lock.lock()
-        let items = results.items
-        results.lock.unlock()
         let largest = items.sorted { $0.value.3 > $1.value.3 }.prefix(maxWebImages).map(\.key)
         return largest.sorted().compactMap { items[$0] }.map { ($0.0, $0.1, $0.2) }
     }
@@ -654,19 +639,11 @@ enum PageReader {
     private static func pdfDocument(_ url: URL) -> (PDFDocument, Data?)? {
         if url.isFileURL { return PDFDocument(url: url).map { ($0, nil) } }
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.setValue("application/pdf,*/*;q=0.5", forHTTPHeaderField: "Accept")
-        let box = DataBox(), done = DispatchSemaphore(value: 0)
-        SafeFetch.shared.get(request, limit: 60 * 1024 * 1024) { data, response in
-            let type = (response as? HTTPURLResponse)?.mimeType?.lowercased() ?? ""
-            if let data, type.contains("pdf") || data.starts(with: Data("%PDF".utf8)) {
-                box.data = data
-            }
-            done.signal()
-        }
-        _ = done.wait(timeout: .now() + 25)
-        guard !box.data.isEmpty, let document = PDFDocument(data: box.data) else { return nil }
-        return (document, box.data)
+        guard let (data, type) = SafeFetch.get([url], accept: "application/pdf,*/*;q=0.5",
+                                                limit: 60 * 1024 * 1024, timeout: 25)[0],
+              type.contains("pdf") || data.starts(with: Data("%PDF".utf8)),
+              let document = PDFDocument(data: data) else { return nil }
+        return (document, data)
     }
 
     private static func tidy(_ text: String) -> String {
@@ -696,7 +673,8 @@ enum PageReader {
 
 /// Sayfadan gelen adresler (görseller, PDF) yalnızca http/https ve yalnızca genel internet adresleriyle açılır.
 /// Böylece kötü niyetli bir sayfa uygulamayı modeme, yazıcıya ya da bu Mac'teki servislere yönlendiremez.
-/// Denetim dört yerde: adın kendisi, DNS'in döndürdüğü her adres, her yönlendirme ve bağlanılan gerçek adres.
+/// Asıl denetim Go çekirdeğinde (SafeFetch → core/fetch). NetGuard burada ad düzeyinde ön eleme yapar ve
+/// `--net-check` testinde DNS dahil denetimi gösterir.
 enum NetGuard {
     private static let localSuffixes = [".local", ".localhost", ".localdomain", ".internal", ".intranet", ".lan",
                                         ".home", ".home.arpa", ".corp", ".private"]
@@ -771,108 +749,77 @@ enum NetGuard {
     }
 }
 
-/// Çerezsiz, önbelleksiz indirici: önce NetGuard; her yönlendirme yeniden denetlenir, bağlanılan gerçek
-/// adres (DNS yeniden bağlama saldırısına karşı) bittiğinde bir kez daha denetlenir.
-final class SafeFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    static let shared = SafeFetch()
-
-    private final class Job {
-        let limit: Int
-        let done: @Sendable (Data?, URLResponse?) -> Void
-        var data = Data(), response: URLResponse?
-        var blocked = false, finished = false, measured = false
-        init(limit: Int, done: @escaping @Sendable (Data?, URLResponse?) -> Void) { self.limit = limit; self.done = done }
+/// Güvenli indirici: Go çekirdeğinin korumasını kullanır (`aiasor-core --download`, core/fetch). Ad, DNS'in
+/// döndürdüğü her adres ve her yönlendirme BAĞLANMADAN önce denetlenir; bağlantı doğrulanmış IP'ye kurulur
+/// (DNS yeniden bağlama saldırısı işe yaramaz). Vekil sunucu, çerez ve önbellek yok. URLSession kullanılmaz:
+/// sistem vekilini izler ve bağlanılan adresi ancak istek gittikten sonra bildirir.
+enum SafeFetch {
+    private final class Collected: @unchecked Sendable {
+        var items: [Int: (Data, String)] = [:]
+        let lock = NSLock()
     }
 
-    private var jobs: [Int: Job] = [:]
-    private let lock = NSLock()
-    private var session: URLSession!
-
-    override private init() {
-        super.init()
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpCookieAcceptPolicy = .never
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieStorage = nil
-        configuration.urlCache = nil
-        configuration.urlCredentialStorage = nil
-        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    private struct Line: Decodable {
+        let i: Int
+        let ok: Bool
+        let type: String?
+        let data: String?
     }
 
-    /// Bitince bir kez çağrılır; engellenen, hatalı ya da 2xx olmayan yanıtta veri nil.
-    func get(_ request: URLRequest, limit: Int, done: @escaping @Sendable (Data?, URLResponse?) -> Void) {
+    /// Adresleri eşzamanlı indirir; `timeout` dolunca o ana kadar inenler döner (sıra → veri, Content-Type).
+    /// Ağ bekler; ana iş parçacığında çağrılmaz.
+    static func get(_ urls: [URL], accept: String, limit: Int, timeout: TimeInterval) -> [Int: (Data, String)] {
+        let allowed = urls.enumerated().filter { _, url in
+            NetGuard.testOrigin != nil || (["http", "https"].contains(url.scheme?.lowercased() ?? "")
+                                           && NetGuard.isPublic(host: url.host))
+        }
+        guard !allowed.isEmpty, let core = Bundle.main.url(forAuxiliaryExecutable: "aiasor-core") else { return [:] }
+        let process = Process()
+        process.executableURL = core
+        process.arguments = ["--download", String(limit), accept]
+            + (NetGuard.testOrigin.map { ["--test-origin", $0] } ?? [])
+            + allowed.map(\.element.absoluteString)
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        let collected = Collected(), finished = DispatchSemaphore(value: 0)
+        let positions = allowed.map(\.offset)
+        let reader = output.fileHandleForReading
+        do { try process.run() } catch { return [:] }
         DispatchQueue.global(qos: .userInitiated).async {
-            guard NetGuard.allows(request.url) else { done(nil, nil); return }
-            let task = self.session.dataTask(with: request)
-            self.lock.lock()
-            self.jobs[task.taskIdentifier] = Job(limit: limit, done: done)
-            self.lock.unlock()
-            task.resume()
-        }
-    }
-
-    private func update(_ task: URLSessionTask, _ change: (Job) -> Void) {
-        lock.lock()
-        if let job = jobs[task.taskIdentifier] { change(job) }
-        lock.unlock()
-    }
-
-    private func finishIfReady(_ task: URLSessionTask) {
-        lock.lock()
-        guard let job = jobs[task.taskIdentifier], job.finished, job.measured else { lock.unlock(); return }
-        jobs[task.taskIdentifier] = nil
-        lock.unlock()
-        let success = (job.response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
-        job.done(!job.blocked && success ? job.data : nil, job.response)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        update(dataTask) { $0.response = response }
-        completionHandler(.allow)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        var tooLarge = false
-        update(dataTask) { job in
-            job.data.append(data)
-            if job.data.count > job.limit { job.blocked = true; tooLarge = true }
-        }
-        if tooLarge { dataTask.cancel() }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        // DNS beklemesi temsilci kuyruğunu (diğer indirmeleri) durdurmasın.
-        DispatchQueue.global(qos: .userInitiated).async {
-            if NetGuard.allows(request.url) {
-                completionHandler(request)
-            } else {
-                self.update(task) { $0.blocked = true }
-                completionHandler(nil)
+            // Satırlar megabaytlarca olabilir: yalnızca yeni gelen parçada satır sonu aranır (baştan taramak
+            // 1 MB'lık görselde ~250 ms ekliyordu).
+            var pending = Data()
+            func handle(_ raw: Data) {
+                guard let line = try? JSONDecoder().decode(Line.self, from: raw), line.ok,
+                      positions.indices.contains(line.i), let encoded = line.data,
+                      let data = Data(base64Encoded: encoded) else { return }
+                collected.lock.lock()
+                collected.items[positions[line.i]] = (data, (line.type ?? "").lowercased())
+                collected.lock.unlock()
             }
-        }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
-        let addresses = metrics.transactionMetrics.filter { !$0.isProxyConnection }.compactMap { item in
-            item.remoteAddress.map { ($0, item.remotePort ?? 0) }
-        }
-        update(task) { job in
-            if addresses.contains(where: { !NetGuard.isPublic(address: $0.0) && NetGuard.testOrigin != "\($0.0):\($0.1)" }) {
-                job.blocked = true
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                var start = chunk.startIndex
+                while let newline = chunk[start...].firstIndex(of: 0x0A) {
+                    pending.append(chunk[start..<newline])
+                    handle(pending)
+                    pending.removeAll(keepingCapacity: true)
+                    start = newline + 1
+                }
+                pending.append(chunk[start...])
             }
-            job.measured = true
+            finished.signal()
         }
-        finishIfReady(task)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        update(task) { job in
-            job.finished = true
-            if error != nil { job.blocked = true }
+        if finished.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()  // yavaş olanlar beklenmez
+            _ = finished.wait(timeout: .now() + 1)
         }
-        finishIfReady(task)
+        collected.lock.lock()
+        defer { collected.lock.unlock() }
+        return collected.items
     }
 }
 
@@ -934,9 +881,9 @@ final class Helper {
                 }
             }
         }
-        process.terminationHandler = { _ in
+        process.terminationHandler = { ended in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { Helper.shared.exited() }
+                MainActor.assumeIsolated { Helper.shared.exited(ended) }
             }
         }
         do {
@@ -948,7 +895,9 @@ final class Helper {
         }
     }
 
-    private func exited() {
+    private func exited(_ ended: Process) {
+        // Eski bir sürecin geç gelen bildirimi yeni başlatılanı koparmasın.
+        guard ended === process else { return }
         process = nil
         input = nil
         onExit?()
@@ -1282,8 +1231,9 @@ final class Conversation: ObservableObject {
                                 ? "Bu ne gösteriyor?" : "Eklediğim içerik ne gösteriyor?")
             : image != nil ? "Bu görsel ne anlatıyor?"
             : sourceAddress.isEmpty ? "Bu ne anlama geliyor?" : "Bu belgede neler var?"
-        let history = entries.filter(\.finished).suffix(8)
+        let history = String(entries.filter(\.finished).suffix(8)
             .map { "Soru: \($0.prompt.isEmpty ? $0.question : $0.prompt)\nYanıt: \($0.answer)" }.joined(separator: "\n\n")
+            .suffix(20_000))  // çekirdek 24 bin karakterden uzununu kırpar; Windows'la aynı sınır
         let prompt = input.isEmpty ? displayQuestion : input
         var requestModel = modelID
         if hasVisuals, model?.image == false { requestModel = "" }
@@ -2442,14 +2392,10 @@ struct Program {
         if arguments.count == 3 || (arguments.count == 5 && arguments[3] == "--test-origin"), arguments[1] == "--net-fetch" {
             // test: güvenli indirme (yönlendirme ve bağlanılan adres denetimi), süre ve boyut
             if arguments.count == 5 { NetGuard.testOrigin = arguments[4] }
-            let started = Date(), done = DispatchSemaphore(value: 0), box = DataBox()
-            SafeFetch.shared.get(URLRequest(url: URL(string: arguments[2]) ?? URL(fileURLWithPath: "/"), timeoutInterval: 10),
-                                 limit: 60 * 1024 * 1024) { data, _ in
-                if let data { box.data = data }
-                done.signal()
-            }
-            let finished = done.wait(timeout: .now() + 15) == .success
-            print(finished && !box.data.isEmpty ? "indi" : "engel", "bayt=\(box.data.count)",
+            let started = Date()
+            let data = SafeFetch.get([URL(string: arguments[2]) ?? URL(fileURLWithPath: "/")], accept: "",
+                                     limit: 60 * 1024 * 1024, timeout: 15)[0]?.0 ?? Data()
+            print(!data.isEmpty ? "indi" : "engel", "bayt=\(data.count)",
                   "ms=\(Int(Date().timeIntervalSince(started) * 1000))")
             exit(0)
         }

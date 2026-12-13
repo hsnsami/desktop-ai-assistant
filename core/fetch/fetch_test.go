@@ -110,3 +110,43 @@ func TestDecode(t *testing.T) {
 		t.Errorf("latin-1: %q", got)
 	}
 }
+
+// Download: görsel/PDF indirmesi sayfa getirmeyle aynı korumadan geçer; boyut sınırı aşılırsa veri dönmez.
+func TestDownload(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/gorsel":
+			if r.Header.Get("Accept") != "image/*" {
+				t.Errorf("Accept: %q", r.Header.Get("Accept"))
+			}
+			w.Header().Set("Content-Type", "image/png")
+			fmt.Fprint(w, "\x89PNG\r\n\x1a\nveri")
+		case "/buyuk":
+			fmt.Fprint(w, strings.Repeat("x", 100))
+		case "/yerel":
+			http.Redirect(w, r, "http://10.255.255.1/gizli", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	f := &Fetcher{Origin: server.Listener.Addr().String()}
+	data, kind, err := f.Download(server.URL+"/gorsel", "image/*", 1024)
+	if err != nil || kind != "image/png" || !strings.HasSuffix(string(data), "veri") {
+		t.Fatalf("gorsel: %q %q %v", data, kind, err)
+	}
+	if _, _, err := f.Download(server.URL+"/buyuk", "", 50); err == nil {
+		t.Error("sınırı aşan dosya indi")
+	}
+	var blocked *Blocked
+	if _, _, err := f.Download(server.URL+"/yerel", "", 1024); !errors.As(err, &blocked) {
+		t.Errorf("yerel yönlendirme engellenmedi: %v", err)
+	}
+	if _, _, err := (&Fetcher{}).Download(server.URL+"/gorsel", "", 1024); !errors.As(err, &blocked) {
+		t.Errorf("test izni olmadan yerel sunucu açıldı: %v", err)
+	}
+	if _, _, err := (&Fetcher{Resolver: fakeResolver{"ornek.example": {"192.168.1.1"}}}).Download("http://ornek.example/a.png", "", 1024); !errors.As(err, &blocked) {
+		t.Errorf("DNS yerel adres: %v", err)
+	}
+}
