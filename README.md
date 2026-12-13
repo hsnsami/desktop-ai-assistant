@@ -1,12 +1,46 @@
-<img src="shared/simge/aiasor-1024.png" width="96" alt="">
+<div align="center">
+
+<img src="shared/simge/aiasor-1024.png" width="120" alt="AI’a Sor simgesi">
 
 # AI’a Sor
 
-Seçtiğin metni, ekranın bir bölümünü ya da açık olan sayfayı veya PDF'i yapay zekâya sor. Cevap küçük bir panelde, Türkçe ve kısa gelir. Takip sorusu sorabilir, kapatıp kaldığın yere dönebilirsin.
+**Seçtiğin metni, ekranı, açık sayfayı ya da PDF'i tek kısayolla yapay zekâya sor.**<br>
+Mevcut Claude, ChatGPT ya da Gemini üyeliğinle çalışır. API anahtarı yok, ek ücret yok.
 
-- **Mac** (macOS 14 Sonoma ve sonrası, Apple Silicon ve Intel) menü çubuğunda, **Windows** (10 ve 11, 64 bit) görev çubuğunun bildirim alanında çalışır.
-- **Claude, ChatGPT ve Gemini** ile çalışır. Mevcut üyeliğini kullanır; API anahtarı ya da ek ücret yok.
-- Konuşmalar kaydedilmez. Uygulamanın kendi sunucusu yok; içerik yalnızca senin seçtiğin yapay zekâya gider.
+[![Son sürüm](https://img.shields.io/github/v/release/hsnsami/desktop-ai-assistant?label=s%C3%BCr%C3%BCm&color=2ea44f)](https://github.com/hsnsami/desktop-ai-assistant/releases/latest)
+[![İndirme](https://img.shields.io/github/downloads/hsnsami/desktop-ai-assistant/total?label=indirme)](https://github.com/hsnsami/desktop-ai-assistant/releases)
+[![Derleme](https://github.com/hsnsami/desktop-ai-assistant/actions/workflows/surum.yml/badge.svg)](https://github.com/hsnsami/desktop-ai-assistant/actions/workflows/surum.yml)
+[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-yellow.svg)](LICENSE)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)
+
+[** Mac için indir**](https://github.com/hsnsami/desktop-ai-assistant/releases/latest) · [**⊞ Windows için indir**](https://github.com/hsnsami/desktop-ai-assistant/releases/latest) · [Kurulum](#mace-kurulum) · [Kullanım](#kullanım) · [Gizlilik](#gizlilik-ve-güvenlik)
+
+</div>
+
+---
+
+## Neden AI’a Sor?
+
+| | |
+|---|---|
+| ⚡ **Hızlı** | Panel yarım saniyenin altında açılır; ilk kelime çoğu zaman 1–2 saniyede gelir. Web görünümü yok, uygulama ~20 MB bellek kullanır. |
+| 🎯 **Bağlamı kendisi alır** | Kopyaladığın metin, öndeki sayfa ya da PDF, ekrandan seçtiğin alan: kopyala-yapıştır yok. |
+| 💬 **Sohbet** | Takip sorusu sor, cevaptan alıntı yap, araştırma sırasında yeni sayfa ekle. |
+| 🧮 **Okunur cevap** | Madde, tablo, tıklanabilir bağlantı ve formül (LaTeX) yerel olarak çizilir. |
+| 🔒 **Gizli** | Konuşmalar kaydedilmez, uygulamanın sunucusu yok. Yapay zekâ dosyalarına ve yerel ağına erişemez. |
+| 🆓 **Ücretsiz ve açık kaynak** | Var olan üyeliğini kullanır. Her sürüm GitHub'da bu koddan derlenir. |
+
+## İçindekiler
+
+- [Hangi dosyayı indireyim?](#hangi-dosyayı-indireyim)
+- [Mac'e kurulum](#mace-kurulum)
+- [Windows'a kurulum](#windowsa-kurulum)
+- [İlk kullanım: hesap bağlama](#i̇lk-kullanım-hesap-bağlama)
+- [Kullanım](#kullanım)
+- [Sık sorulanlar ve sorun giderme](#sık-sorulanlar-ve-sorun-giderme)
+- [Gizlilik ve güvenlik](#gizlilik-ve-güvenlik)
+- [Geliştirenler için](#geliştirenler-için)
 
 ## Hangi dosyayı indireyim?
 
@@ -96,6 +130,38 @@ Uygulama ilk açılışta **Ayarlar** penceresini kendiliğinden açar (sonra b�
 | Panel açıkken ⌃⌥A / ⌃⌥S | Yeni sohbet açmaz; sayfayı ya da görüntüyü açık sohbete ekler. |
 
 Ayrıntılı kullanım: [`mac/README.md`](mac/README.md), [`windows/README.md`](windows/README.md).
+
+## Sık sorulanlar ve sorun giderme
+
+<details>
+<summary><b>⌃⌥A kopyaladığım metin yerine sayfayı sordu</b></summary>
+
+Kopyalanan metin 10 dakika boyunca öncelikli sayılır ve bir kez kullanılınca düşer. Daha eskiyse öndeki sayfa sorulur. Metni yeniden kopyalayıp ⌃⌥A'ya bas.
+</details>
+
+<details>
+<summary><b>"Sağlayıcı boş yanıt verdi" ya da hesap "Hazır" görünmüyor</b></summary>
+
+Ayarlar'da hesabın yanındaki **Bağlan**'a yeniden bas; açılan pencerede tarayıcıdan giriş yap. Başka hesaba geçmek için **Hesabı değiştir**'i kullan.
+</details>
+
+<details>
+<summary><b>Mac'te ⌃⌥S çalışmıyor ya da sayfa okunmuyor</b></summary>
+
+Sistem Ayarları › Gizlilik ve Güvenlik'te AI’a Sor için **Ekran Kaydı** ve ilgili tarayıcı için **Otomasyon** iznini aç. İmzasız uygulama olduğu için güncellemeden sonra ekran izni yeniden istenebilir.
+</details>
+
+<details>
+<summary><b>Windows'ta mavi "Windows bilgisayarınızı korudu" uyarısı</b></summary>
+
+**Ek bilgi › Yine de çalıştır**. Uygulama imzasız olduğu için çıkar; ayrıntı [`windows/KURULUM.md`](windows/KURULUM.md).
+</details>
+
+<details>
+<summary><b>Hangi yapay zekâ en hızlı?</b></summary>
+
+Ölçümlerimizde ilk kelime: Claude (Haiku) ~1 sn, ChatGPT ~1,4 sn, Gemini ~2–2,5 sn. Sağlayıcı, model ve düşünme düzeyi paneldeki menülerden değişir.
+</details>
 
 ## Gizlilik ve güvenlik
 
