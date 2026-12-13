@@ -26,6 +26,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # Barındırılan makinelerde Go her zaman kurulu değil: go.mod'daki sürüm resmî kaynaktan kurulur.
+      - name: Go kur
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache: false
+
       - name: Go çekirdeği testleri (Windows)
         working-directory: core
         run: go version && go vet ./... && go test ./...

@@ -31,6 +31,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # Barındırılan makinelerde Go her zaman kurulu değil: go.mod'daki sürüm resmî kaynaktan kurulur.
+      - name: Go kur
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache: false
+
       # Çekirdek Go ile yazılı, dış bağımlılığı yok. Makinedeki Go eskiyse go.mod'daki sürüm
       # resmî sunucudan indirilir ve sağlama veritabanıyla (sum.golang.org) doğrulanır.
       - name: Go çekirdeği testleri
@@ -96,6 +103,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Barındırılan makinelerde Go her zaman kurulu değil: go.mod'daki sürüm resmî kaynaktan kurulur.
+      - name: Go kur
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          cache: false
 
       # Windows'a özgü kod (yollar, iş nesnesi, PowerShell girişi) yalnızca burada derlenip sınanır.
       - name: Go çekirdeği testleri (Windows)
