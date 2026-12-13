@@ -24,7 +24,7 @@ Yalnızca sağlayıcıların resmî araçları ve üyelik oturumların kullanıl
 
 | Yol | Ne yapar |
 |---|---|
-| **⌃⌥A** (Control + Option + A) | **Sor.** Son 60 saniyede başka bir uygulamada ⌘C ile bir şey kopyaladıysan onu sorar. Kopyalamadıysan öndeki tarayıcı sekmesinin ya da PDF'in **tamamını** okur (aşağıda). |
+| **⌃⌥A** (Control + Option + A) | **Sor.** Son 10 dakikada başka bir uygulamada ⌘C ile bir şey kopyaladıysan onu sorar. Kopyalamadıysan öndeki tarayıcı sekmesinin ya da PDF'in **tamamını** okur (aşağıda). |
 | **⌃⌥S** (Control + Option + S) | Ekrandan alan seç: fareyle bir alan seç, panel açılır, sorunu yaz. |
 | **Panel açıkken ⌃⌥A / ⌃⌥S** | Yeni sohbet açmaz; kopyalananı, arkadaki sayfayı ya da ekran görüntüsünü **açık sohbete ekler** (aşağıda). |
 | Menü çubuğu → **Panodakini sor** / **Açık sayfayı / PDF’i sor** | İkisinden birini zorla seçmek için. |
@@ -170,8 +170,8 @@ Kısa soru: “Fotosentez” / “Bu nedir?”, takip: “Kısaca neden önemli?
 ## Bilinen sınırlar
 
 - **Açık sayfayı sor** da yanıt kuralına bağlıdır: uzun bir belgede de cevap en fazla iki cümledir.
-- Seçili metni sormak için önce ⌘C gerekir (60 saniye içinde ⌃⌥A). Seçimi kopyalamadan okumak Erişilebilirlik izni ister, bu yüzden yapılmadı. Kopyalamadan sormak için Hizmetler kısayolu ata (yukarıda).
-- 60 saniyeden eski bir kopyalamayı sormak için menü çubuğundaki **Panodakini sor**'u kullan.
+- Seçili metni sormak için önce ⌘C gerekir (10 dakika içinde ⌃⌥A). Seçimi kopyalamadan okumak Erişilebilirlik izni ister, bu yüzden yapılmadı. Kopyalamadan sormak için Hizmetler kısayolu ata (yukarıda).
+- 10 dakikadan eski bir kopyalamayı sormak için menü çubuğundaki **Panodakini sor**'u kullan.
 - Gemini sıcak ilk kelime ~2,6 sn: hedefin (≤ 2 sn) biraz üstünde; süre büyük ölçüde Antigravity tarafında.
 - Antigravity kataloğunda model açıklaması yok. Gemini 4 Hydrogen hızlı sınıf kabul edildi; diğer Gemini modelleriyle hız karşılaştırması yapılmadı.
 - Konuşmanın ortasında model değiştirirsen Claude ve Gemini’de yeni oturum açılır, önceki soru-cevaplar bir kez metin olarak eklenir. ChatGPT aynı thread’de devam eder.

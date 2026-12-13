@@ -1096,6 +1096,9 @@ final class Conversation: ObservableObject {
         attachmentLoads = 0
         attachments = []
         sendWhenReady = false
+        // Yeni sohbette yazı kutusu da boşalır: gönderilmemiş eski alıntı ya da yazı yeni soruya karışmasın (F-064).
+        draft.clear()
+        QuoteBubble.shared.hide()
         self.image = image
         question = ""
         entries = []
@@ -1731,10 +1734,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         HotKey(id: 2, title: "Ekrandan alan seç", keyCode: kVK_ANSI_S, character: "s",
                action: #selector(captureScreen))
     ]
-    /// Pano izleme: ⌃⌥A son 60 sn'de başka bir uygulamada kopyalanan şeyi sorar, yoksa açık sayfayı.
+    /// Pano izleme: ⌃⌥A son 10 dk'da başka bir uygulamada kopyalanan şeyi sorar, yoksa açık sayfayı.
     private var clipboardCount = NSPasteboard.general.changeCount
     private var clipboardCopiedAt: Date?
-    private static let freshCopy: TimeInterval = 60
+    private static let freshCopy: TimeInterval = 600  // 60 sn kısaydı: okuyup düşünürken kopyalanan atlanıyordu (F-063)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.current = self
@@ -2106,7 +2109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Ayarlar için gizlenen panel de açık sayılır (yoksa kısayol korunan sohbeti silerdi).
     private var addingToOpenChat: Bool { (panel?.isVisible == true || panelHiddenForSettings) && chat.hasContent }
 
-    /// ⌃⌥A: son 60 sn'de kopyaladığın metin/görsel varsa onu, yoksa öndeki sayfayı ya da PDF'i sorar.
+    /// ⌃⌥A: son 10 dk'da kopyaladığın metin/görsel varsa onu, yoksa öndeki sayfayı ya da PDF'i sorar.
     @objc private func askSmart() {
         watchClipboard()  // kısayoldan hemen önce yapılan kopyalama da sayılsın
         let fresh = clipboardCopiedAt.map { Date().timeIntervalSince($0) < Self.freshCopy } ?? false

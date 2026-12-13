@@ -26,7 +26,7 @@ const (
 	idStatus   = 109
 
 	timerRender = 1
-	freshCopy   = 60 * time.Second
+	freshCopy   = 10 * time.Minute // 60 sn kısaydı (F-063)
 	maxHistory  = 20000
 	maxSource   = 150000
 )
@@ -381,7 +381,7 @@ func (a *App) clipboardChanged() {
 	a.clipAt = time.Now()
 }
 
-// askSmart (Ctrl+Alt+A): son 60 sn'de kopyalanan metin/görsel varsa onu, yoksa öndeki pencereyi sorar.
+// askSmart (Ctrl+Alt+A): son 10 dk'da kopyalanan metin/görsel varsa onu, yoksa öndeki pencereyi sorar.
 // Panel açık ve sohbet sürüyorsa yeni sohbet açılmaz; içerik bir sonraki soruya eklenir.
 func (a *App) askSmart(pressed time.Time) {
 	a.clipboardChanged()

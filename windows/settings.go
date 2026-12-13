@@ -106,7 +106,7 @@ func newSettings() *settingsUI {
 			s(330), s(y+6), s(140), s(30), ui.hwnd, uintptr(idAccountButton+i))
 	}
 	shortcuts := label("Kısayollar", 20, 282, 440, 22)
-	help := label("Ctrl+Alt+A: son 60 saniyede kopyaladığın metni ya da görseli, yoksa öndeki pencereyi sorar. "+
+	help := label("Ctrl+Alt+A: son 10 dakikada kopyaladığın metni ya da görseli, yoksa öndeki pencereyi sorar. "+
 		"Ctrl+Alt+S: ekrandan bir alan seçip sorar. Windows ek izin istemez.", 20, 306, 450, 50)
 	ui.gray[help] = true
 	ui.startup = createWindow(0, "BUTTON", "Windows açılınca başlat", WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_AUTOCHECKBOX,

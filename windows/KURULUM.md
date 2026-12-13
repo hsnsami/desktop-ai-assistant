@@ -31,7 +31,7 @@ Kurulum bitince AI’a Sor açılır. Hiç hesap hazır değilse **Ayarlar** ken
 
 | Kısayol | Ne yapar |
 |---|---|
-| **Ctrl+Alt+A** | Son 60 saniyede kopyaladığın metni ya da görseli sorar. Kopyalamadıysan öndeki pencerenin görüntüsünü sorar. |
+| **Ctrl+Alt+A** | Son 10 dakikada kopyaladığın metni ya da görseli sorar. Kopyalamadıysan öndeki pencerenin görüntüsünü sorar. |
 | **Ctrl+Alt+S** | Ekranda bir alan seçtirir, onu sorar. Esc ile vazgeçilir. |
 
 Panelde sorunu yaz, **Enter**’a bas. Boş bırakırsan “Bu ne anlama geliyor?” diye sorulur. Takip soruları aynı sohbette devam eder; **Yeni** temiz sohbet açar, **Esc** paneli gizler.
